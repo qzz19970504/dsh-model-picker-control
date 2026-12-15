@@ -7,11 +7,12 @@ Newest first. Chinese and English per version. Only user-visible changes; see `g
 
 | 版本 | 日期 | npm | 说明 |
 | --- | --- | --- | --- |
-| 0.4.9 | 2026-10-29 | 待发布 | 收录 0.4.7、0.4.8 的全部改动 |
+| 0.5.0 | 2026-11-27 | 待发布 | Agent Teams 集成 |
+| 0.4.9 | 2026-10-29 | ✅ latest | 收录 0.4.7、0.4.8 的全部改动 |
 | 0.4.8 | 2026-10-28 | — | 已 tag `v0.4.8`,未发布 |
 | 0.4.7 | 2026-10-28 | — | 已 tag `v0.4.7`,未发布 |
 | 0.4.6 | 2026-10-28 | — | 未 tag、未发布 |
-| 0.4.5 | 2026-10-28 | ✅ latest | |
+| 0.4.5 | 2026-10-28 | ✅ | |
 | 0.4.3 | 2026-10-28 | — | 未 tag、未发布(内容随 0.4.5 上线) |
 | 0.4.2 | 2026-10-28 | ✅ | |
 | 0.3.5 | 2026-10-28 | — | 已 tag,未发布 |
@@ -24,6 +25,16 @@ Newest first. Chinese and English per version. Only user-visible changes; see `g
 `0.3.0`–`0.3.2`、`0.4.0`、`0.4.1` 是本地验证用的中间版本,没有单独发布,改动并入后一版。
 
 ---
+
+## 0.5.0 — 2026-11-27
+
+**中文**
+
+- **在模型选择器菜单中切换智能体团队模式。** 宿主提供该服务时，可为当前会话启用或停用 Agent Teams。用过团队模式后再关闭会先确认，并保留现有任务和子智能体。
+
+**English**
+
+- **Toggle Agent Teams from the model picker menu.** When the host provides the service, switch Agent Teams on or off for the current session. Turning it off after use asks for confirmation and keeps existing tasks and subagents.
 
 ## 0.4.9 — 2026-10-29
 

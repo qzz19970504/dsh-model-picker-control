@@ -6,7 +6,7 @@ const MEASURE_STYLE = { visibility: 'hidden', left: 0, top: 0 }
 const cx = (...parts) => parts.filter(Boolean).join(' ')
 
 function createSeat(env) {
-  const { configStore, locale, tHost, tMine } = env
+  const { configStore, locale, tHost, tMine, teamMode } = env
 
   function useLanguage() {
     return React.useSyncExternalStore((fn) => locale.subscribe(fn), () => locale.getSnapshot().active, () => locale.getSnapshot().active)
@@ -28,7 +28,16 @@ function createSeat(env) {
     h('span', { className: 'mpc-check' }, pending ? h(StateDot) : selected ? h(IconCheck) : null))
   })
 
-  return function ModelSeat({ locked, available, sessionId, directory, load, select }) {
+  function TeamAwareSeat({ useSession, useSessions, useProjection, ...props }) {
+    const addressedSubagent = useSession((snapshot) => snapshot.subagent !== null)
+    const listedSubagent = useSessions((snapshot) => snapshot.byId[props.sessionId]?.origin === 'subagent')
+    const mode = useProjection('agentTeam')
+    const teamModelSelection = useProjection('modelSelection')
+    const teamEnabled = addressedSubagent || listedSubagent ? undefined : mode?.enabled
+    return h(ModelSeatBody, { ...props, teamEnabled, teamModelSelection })
+  }
+
+  function ModelSeatBody({ locked, available, sessionId, directory, load, select, teamEnabled, teamModelSelection }) {
     const live = React.useSyncExternalStore((fn) => directory.subscribe(fn), () => directory.getSnapshot())
     // Until the host has rebuilt its catalog, paint the last good one (and this session's last model) instead of "loading".
     const cached = live.groups.length === 0 && live.status === 'loading' ? catalogCache.read() : null
@@ -57,6 +66,16 @@ function createSeat(env) {
     const lastActionRef = React.useRef('load')
     const [toast, setToast] = React.useState(null)
     const toastSeq = React.useRef(0)
+    const selectTeamMode = useStore(teamMode)
+    const hasTeamControl = available && selectTeamMode !== null && typeof teamEnabled === 'boolean'
+    // Bind confirmation and in-flight results to one session and one lifetime of the Team service.
+    const teamBinding = React.useMemo(() => hasTeamControl ? { sessionId, selectTeamMode } : null, [hasTeamControl, sessionId, selectTeamMode])
+    const liveTeamBinding = React.useRef(null)
+    const [teamPendingFor, setTeamPendingFor] = React.useState(null)
+    const [teamDisable, setTeamDisable] = React.useState(null)
+    const teamPending = teamBinding !== null && teamPendingFor === teamBinding
+    const teamDisableOpen = teamBinding !== null && teamDisable?.binding === teamBinding
+    const teamDialogRef = React.useRef(null)
     const rootRef = React.useRef(null)
     const triggerRef = React.useRef(null)
     const searchRef = React.useRef(null)
@@ -101,6 +120,8 @@ function createSeat(env) {
     // A temporarily hidden model is gone from the list but stays the selection, so its name (and effort) keep showing.
     const currentChoice = state.current === null ? undefined : choices.find(isCurrent) ?? (cfgState.config.tempHidden.length === 0 ? undefined
       : buildSections(state.groups, cfgState.config, { includeTempHidden: true, families: false, providerLabel: (g) => (g.id === 'deepseek-account' ? accountName : g.name) }).entries.find((e) => e.provider === state.current.provider && e.model.id === state.current.model))
+    // Team mode must remain reachable even if the current model is hidden or not loaded yet.
+    const hasRootPane = currentChoice !== undefined || hasTeamControl
     // A folder offers the levels of its TOP member; the member in use gets the level translated to its own scale.
     const reasoning = currentChoice?.family ? familyReasoning(currentChoice) : currentChoice?.model.reasoning
     const memberReasoning = currentChoice?.family ? currentChoice.members.find((m) => m.key === currentKey)?.model?.reasoning : reasoning
@@ -176,6 +197,19 @@ function createSeat(env) {
       if (menu !== null) observer?.observe(menu)
       return () => { observer?.disconnect(); window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place) }
     }, [available, open, pane, state, query, cfgState.config])
+    React.useLayoutEffect(() => {
+      liveTeamBinding.current = teamBinding
+      return () => { liveTeamBinding.current = null }
+    }, [teamBinding])
+    React.useLayoutEffect(() => {
+      if (!teamDisableOpen) return
+      const dialog = teamDialogRef.current
+      dialog.showModal()
+      return () => {
+        if (dialog.open) dialog.close()
+        queueMicrotask(() => { triggerRef.current?.focus() })
+      }
+    }, [teamDisableOpen])
 
     if (!available) return null
 
@@ -184,8 +218,8 @@ function createSeat(env) {
       triggerRef.current?.focus()
       setQuery('')
       setHighlightedIndex(null)
-      if (currentChoice === undefined) paneFocus.current = 'drill'
-      setPane(currentChoice === undefined ? 'model' : 'root')
+      if (!hasRootPane) paneFocus.current = 'drill'
+      setPane(hasRootPane ? 'root' : 'model')
       setOpen(true)
       reload()
     }
@@ -199,7 +233,7 @@ function createSeat(env) {
     const drill = (next) => { setQuery(''); setHighlightedIndex(null); paneFocus.current = 'drill'; setPane(next) }
     const back = (from) => { paneFocus.current = from; setPane('root') }
     const moveFocus = (offset) => {
-      const items = itemRefs.current.filter((i) => i != null)
+      const items = itemRefs.current.filter((i) => i != null && !i.disabled)
       if (items.length === 0) return
       const active = items.findIndex((i) => i === document.activeElement)
       items[active === -1 ? (offset > 0 ? 0 : items.length - 1) : (active + offset + items.length) % items.length]?.focus()
@@ -255,7 +289,7 @@ function createSeat(env) {
       pointerMove.current = false
       if (event.key === 'Escape' && open) {
         event.preventDefault()
-        if (pane !== 'root' && currentChoice !== undefined) back(pane)
+        if (pane !== 'root' && hasRootPane) back(pane)
         else close(true)
         return
       }
@@ -278,13 +312,19 @@ function createSeat(env) {
       if (event.key === 'Tab') {
         if (event.shiftKey) {
           event.preventDefault()
-          if (pane !== 'root' && currentChoice !== undefined) back(pane)
+          if (pane !== 'root' && hasRootPane) back(pane)
           else close(true)
           return
         }
         const focused = document.activeElement
         const rows = itemRefs.current.filter((i) => i != null)
-        if (focused instanceof HTMLButtonElement && rows.includes(focused)) { event.preventDefault(); focused.click(); return }
+        if (focused instanceof HTMLButtonElement && rows.includes(focused)) {
+          // Tab commits model rows; for the Team setting it leaves from the trigger's position.
+          if (focused.getAttribute('role') === 'menuitemcheckbox') { triggerRef.current?.focus(); close(); return }
+          event.preventDefault()
+          focused.click()
+          return
+        }
         if (focused !== triggerRef.current) return
         event.preventDefault()
         if (pane === 'model' && showSearch) { setHighlightedIndex(null); searchRef.current?.focus(); return }
@@ -313,6 +353,31 @@ function createSeat(env) {
     const errorStrip = (label) => h('div', { className: 'mpc-error' },
       h('span', null, t('error.action', { message: state.error })),
       h('button', { type: 'button', className: 'mpc-retry', onClick: reload }, label))
+    const closeTeamDialog = () => setTeamDisable(null)
+    const teamLocked = locked || busy || teamPending || teamModelSelection === undefined
+    const changeTeamMode = async (enabled, confirm = false) => {
+      if (teamBinding === null || teamLocked) return
+      setTeamPendingFor(teamBinding)
+      if (confirm) setTeamDisable({ binding: teamBinding, error: null })
+      let failure
+      try {
+        failure = await teamBinding.selectTeamMode(teamBinding.sessionId, enabled)
+      } catch (error) {
+        failure = error instanceof Error ? error.message : String(error)
+      }
+      if (liveTeamBinding.current !== teamBinding) return
+      setTeamPendingFor(null)
+      if (failure === null) {
+        if (confirm) closeTeamDialog()
+      } else {
+        const text = tMine('team.mode.failed', { message: failure })
+        if (confirm) setTeamDisable({ binding: teamBinding, error: text })
+        else {
+          toastSeq.current += 1
+          setToast({ seq: toastSeq.current, text })
+        }
+      }
+    }
 
     const rootPane = pane !== 'root' ? null : h(React.Fragment, null,
       h('button', { ref: itemRef(), type: 'button', role: 'menuitem', className: 'mpc-cell', onClick: () => drill('model') },
@@ -322,7 +387,20 @@ function createSeat(env) {
       reasoning !== undefined && h('button', { ref: itemRef(), type: 'button', role: 'menuitem', className: 'mpc-cell', onClick: () => drill('effort') },
         h('span', { className: 'mpc-cellLabel' }, t('menu.effort')),
         h('span', { className: 'mpc-cellValue' }, effortLabel),
-        h(IconChevronRight, { className: 'mpc-cellChevron' })))
+        h(IconChevronRight, { className: 'mpc-cellChevron' })),
+      hasTeamControl && h('button', {
+        ref: itemRef(), type: 'button', className: 'mpc-cell mpc-teamToggle', role: 'menuitemcheckbox', 'aria-checked': teamEnabled,
+        title: tMine('team.mode.hint'), disabled: teamLocked, 'aria-busy': teamPending,
+        onClick: () => {
+          if (teamLocked) return
+          if (teamEnabled && teamModelSelection.lastUsed !== null) {
+            close()
+            setTeamDisable({ binding: teamBinding, error: null })
+          } else void changeTeamMode(!teamEnabled)
+        },
+      },
+      h('span', { className: 'mpc-cellLabel' }, tMine('team.mode.label')),
+      h('span', { className: 'mpc-teamSwitchTrack', 'aria-hidden': true }, h('span', { className: 'mpc-teamSwitchThumb' }))))
 
     const modelPane = pane !== 'model' ? null : h(React.Fragment, null,
       showSearch && h('div', { className: 'mpc-searchRow' },
@@ -363,7 +441,7 @@ function createSeat(env) {
         h('span', { className: 'mpc-check' }, pending !== null && pending.provider === state.current?.provider && pending.model === state.current.model && pending.reasoningEffort === level.effort
           ? h(StateDot) : effectiveEffort === level.effort ? h(IconCheck) : null))))
 
-    return h('div', {
+    return h(React.Fragment, null, h('div', {
       ref: rootRef, className: 'mpc-root', onKeyDown: onRootKeyDown, onBlur,
       onMouseDown: (event) => { if (event.target instanceof Element && event.target.closest('button') !== null) event.preventDefault() },
     },
@@ -382,6 +460,23 @@ function createSeat(env) {
     }, pane === 'root' && rootPane, pane === 'model' && modelPane, pane === 'effort' && effortPane), document.body),
     toast !== null && h(Toast, {
       key: toast.seq, text: toast.text, icon: h(IconWarning), anchor: rootRef.current?.closest('[data-composer-card]') ?? null, onDone: () => setToast(null),
-    }))
+    })),
+    teamDisableOpen && ReactDOM.createPortal(h('dialog', {
+      ref: teamDialogRef, className: 'mpc-teamDialog', role: 'alertdialog',
+      'aria-labelledby': `${id}-team-disable-title`, 'aria-describedby': `${id}-team-disable-body`,
+      onCancel: (event) => { event.preventDefault(); if (!teamPending) closeTeamDialog() },
+    },
+    h('strong', { id: `${id}-team-disable-title` }, tMine('team.disable.title')),
+    h('p', { id: `${id}-team-disable-body` }, tMine('team.disable.body')),
+    teamDisable.error !== null && h('p', { className: 'mpc-teamDialogError', role: 'alert' }, teamDisable.error),
+    h('div', { className: 'mpc-teamDialogActions' },
+      h('button', { type: 'button', className: 'mpc-teamDialogButton', disabled: teamPending, onClick: closeTeamDialog }, tMine('team.disable.cancel')),
+      h('button', { type: 'button', className: 'mpc-teamDialogButton mpc-teamDialogConfirm', disabled: teamLocked, 'aria-busy': teamPending, onClick: () => { void changeTeamMode(false, true) } }, tMine('team.disable.confirm')))), document.body))
+  }
+
+  return function ModelSeat(props) {
+    const { useSession, useSessions, useProjection } = props
+    const hasRuntimeHooks = typeof useSession === 'function' && typeof useSessions === 'function' && typeof useProjection === 'function'
+    return h(hasRuntimeHooks ? TeamAwareSeat : ModelSeatBody, props)
   }
 }

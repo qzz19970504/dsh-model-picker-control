@@ -24,7 +24,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test test/pipeline.test.mjs test/relay.test.mjs",
+    "test": "node --test test/pipeline.test.mjs test/relay.test.mjs test/slot-compat.test.mjs",
     "prepack": "node scripts/build.mjs"
   },
   "dsh": {

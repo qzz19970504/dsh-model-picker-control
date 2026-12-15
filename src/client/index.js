@@ -118,9 +118,21 @@ function apply(ctx) {
   configStore.load()
   catalogStore.load()
 
-  const env = { configStore, catalogStore, locale, tHost, tMine, tr: tMine, models, sessions, commandUi: ctx.commandUi }
+  // Agent Teams is optional. Keep the picker active as that remote service comes and goes.
+  const teamMode = createExternalStore(null)
+  ctx.inject(['remote', 'remote.agentTeams'], (scope) => {
+    scope.effect(() => {
+      teamMode.set(async (sessionId, enabled) => {
+        const result = await scope.remote.agentTeams.setEnabled(sessionId, enabled)
+        return result.ok ? null : result.error.message
+      })
+      return () => teamMode.set(null)
+    }, 'model-picker-control: Agent Teams')
+  })
+  const env = { configStore, catalogStore, teamMode, locale, tHost, tMine, tr: tMine, models, sessions, commandUi: ctx.commandUi }
 
-  // 1. The seat. Registered WITHOUT `children`: the host entry (priority 0) keeps declaring the label slot.
+  // 1. The seat. The host uniquely owns the options child slot, so this replacement must not redeclare it.
+  // Recreate the built-in Agent Team control directly in our root menu instead.
   const ModelSeat = createSeat(env)
   ctx.slots.inject('conversation.input.model', () => ctx.slots.register({
     name: 'conversation.input.model',

@@ -99,6 +99,21 @@ body[data-ds-dark-theme] .mpc-groupHeading{--mpc-hd:rgba(0,0,0,.30)}
 .mpc-set .mpc-famMember[data-off]{opacity:.7}
 .mpc-label{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;vertical-align:baseline;max-width:100%}
 .mpc-labelText{overflow:hidden;text-overflow:ellipsis}
+.mpc-teamToggle{justify-content:space-between}
+.mpc-teamToggle:disabled{opacity:.55;cursor:default}
+.mpc-teamSwitchTrack{box-sizing:border-box;display:inline-flex;width:30px;height:18px;flex:none;align-items:center;padding:2px;border-radius:999px;background:var(--dsw-alias-border-l3)}
+.mpc-teamToggle[aria-checked=true] .mpc-teamSwitchTrack{background:var(--dsw-alias-state-business-primary)}
+.mpc-teamSwitchThumb{width:14px;height:14px;border-radius:50%;background:var(--dsw-alias-bg-layer-1);box-shadow:0 1px 2px rgba(0,0,0,.18)}
+.mpc-teamToggle[aria-checked=true] .mpc-teamSwitchThumb{transform:translateX(12px)}
+.mpc-teamDialog{box-sizing:border-box;width:min(360px,calc(100vw - 32px));margin:auto;padding:16px;border:1px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px;box-shadow:var(--dsw-elevation-prominent)}
+.mpc-teamDialog::backdrop{background:rgba(0,0,0,.42)}
+.mpc-teamDialog p{margin:8px 0;color:var(--dsw-alias-label-secondary)}
+.mpc-teamDialog .mpc-teamDialogError{color:var(--dsw-alias-feedback-error,var(--dsw-alias-label-primary));overflow-wrap:anywhere}
+.mpc-teamDialogActions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.mpc-teamDialogButton{min-height:30px;padding:4px 10px;border:1px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;cursor:pointer}
+.mpc-teamDialogButton:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}
+.mpc-teamDialogButton:disabled{opacity:.55;cursor:default}
+.mpc-teamDialogConfirm{border-color:transparent;background:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-label-white,#fff)}
 `
 
 function installStyles(doc, name, css) {
