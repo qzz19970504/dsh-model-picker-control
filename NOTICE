@@ -9,6 +9,9 @@ the MIT License:
     ranking, sticky group headings) and the state machine, keyboard handling and
     markup of the model menu in src/client/seat.js, adapted from the
     @deepseek-ai/dsh-client-ui-model-selection client bundle.
+  - Agent Teams switch styles in src/client/styles.js, adapted from the
+    @deepseek-ai/dsh-client-ui-primitives and @deepseek-ai/dsh-client-ui-agent-team
+    client bundles.
 
 This package also embeds a subset of Playfair Display Bold (src/client/font.js),
 Copyright 2017 The Playfair Display Project Authors

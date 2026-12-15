@@ -80,3 +80,24 @@ test('the Team service can appear, save a session selection, and disappear witho
   stop()
   assert.deepEqual(calls, [true, ['root-a', true], ['root-b', false], false])
 })
+
+test('the Team switch opts out of DSH superellipses and uses the host switch palette', () => {
+  const css = runInNewContext(`${source('styles')}\nPICKER_CSS`, { HEADING_FONT_DATA: '' })
+  const rule = (selector) => css.split('\n').find((line) => line.startsWith(`${selector}{`)) ?? ''
+  const track = rule('.mpc-teamSwitchTrack')
+  const thumb = rule('.mpc-teamSwitchThumb')
+  assert.match(track, /width:36px;/)
+  assert.match(track, /height:20px;/)
+  assert.match(track, /padding:2px;/)
+  assert.match(track, /border-radius:999px;/)
+  assert.match(thumb, /width:16px;/)
+  assert.match(thumb, /height:16px;/)
+  assert.match(thumb, /border-radius:50%;/)
+  for (const part of [track, thumb]) assert.match(part, /corner-shape:round/)
+  assert.match(track, /--dsw-alias-border-l3/)
+  assert.match(thumb, /--dsw-alias-switch-thumb/)
+  const on = '.mpc-teamToggle[aria-checked=true] '
+  assert.match(rule(on + '.mpc-teamSwitchTrack'), /--dsw-alias-brand-primary/)
+  assert.match(rule(on + '.mpc-teamSwitchThumb'), /--dsw-alias-label-primary-foreground/)
+  assert.match(rule(on + '.mpc-teamSwitchThumb'), /translateX\(16px\)/)
+})

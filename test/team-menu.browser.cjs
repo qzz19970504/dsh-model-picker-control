@@ -122,8 +122,11 @@ async (page) => {
   await check('First-use Team toggles follow the saved session projection', async () => {
     await mount({ enabled: false, lastUsed: null })
     await trigger.click()
-    await page.getByRole('menuitemcheckbox', { name: 'team.mode.label', checked: false }).click()
-    await page.getByRole('menuitemcheckbox', { name: 'team.mode.label', checked: true }).click()
+    const track = page.getByRole('menuitemcheckbox', { name: 'team.mode.label', checked: false }).locator('.mpc-teamSwitchTrack')
+    const box = await track.boundingBox()
+    assert(box?.width === 36 && box.height === 20, 'expected the full-size DSH switch')
+    await track.click()
+    await page.getByRole('menuitemcheckbox', { name: 'team.mode.label', checked: true }).press('Space')
     await page.getByRole('menuitemcheckbox', { name: 'team.mode.label', checked: false }).waitFor()
     assert(await dialog.count() === 0, 'turning off before first use must not ask for confirmation')
     assert(JSON.stringify(await page.evaluate(() => fixture.calls)) === '[["root-session",true],["root-session",false]]', 'both changes must address the displayed session')
