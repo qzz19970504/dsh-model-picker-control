@@ -180,6 +180,12 @@ function BulkCap({ onApply, tr }) {
       h('button', { type: 'button', className: 'mpc-btn mpc-applyBtn', onClick: () => { onApply(style); setOpen(false) } }, tr('bulk.apply'))))
 }
 
+// A failed refresh must not hide the exit prompt while the draft still guards navigation.
+function settingsView({ loaded, available }, leave) {
+  const page = !loaded ? 'loading' : available ? 'editor' : 'unavailable'
+  return { page, prompt: leave === null ? null : page === 'editor' ? 'save' : 'discard' }
+}
+
 function createSettings(env) {
   const { configStore, catalogStore, tr } = env
 
@@ -257,6 +263,30 @@ function createSettings(env) {
       setTimeout(() => go?.(), 0)
     }
 
+    const [cooldowns, setCooldowns] = React.useState({})
+    const refreshCooldowns = React.useCallback(() => { familyApi.state().then((v) => setCooldowns(v.cooldowns ?? {}), () => {}) }, [])
+    React.useEffect(() => { if (cfgState.available) refreshCooldowns() }, [refreshCooldowns, cfgState.available, cfgState.config.families.length])
+    const release = (key) => familyApi.cooldown(key === undefined ? {} : { key }).then((v) => setCooldowns(v.cooldowns ?? {}), () => {})
+
+    const { page, prompt } = settingsView(cfgState, leave)
+    const wrap = (...children) => h('div', { className: 'mpc-set' },
+      prompt !== null && ReactDOM.createPortal(h('div', { className: 'mpc-leave', role: 'presentation' },
+        h('div', { className: 'mpc-leaveCard', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': tr('leave.title') },
+          h('h4', null, tr('leave.title')), h('div', null, tr(prompt === 'save' ? 'leave.body' : 'leave.unavailable')),
+          h('div', { className: 'mpc-leaveBtns' },
+            h('button', { type: 'button', autoFocus: true, onClick: () => setLeave(null) }, tr(prompt === 'save' ? 'leave.cancel' : 'leave.stay')),
+            h('button', { type: 'button', onClick: () => leaveAnd(false) }, tr('leave.discard')),
+            prompt === 'save' && h('button', { type: 'button', className: 'mpc-primary', disabled: cfgState.saving, onClick: () => leaveAnd(true) }, tr('leave.save'))))), document.body),
+      ...children)
+
+    // Never start a draft (or an immediate temporary hide) from the display-only defaults.
+    if (page === 'loading') return wrap(h('span', { role: 'status' }, tr('status.loading')))
+    if (page === 'unavailable') return wrap(
+      h('div', { className: 'mpc-row' },
+        h('span', { className: 'mpc-status', 'data-tone': 'error', role: 'alert' },
+          cfgState.error ? tr('status.loadError', { message: cfgState.error }) : tr('status.unavailable')),
+        h('button', { type: 'button', className: 'mpc-btn', onClick: configStore.load }, tr('action.retry'))))
+
     const sectionIds = effectiveSectionIds(groups, cfg)
     const emptyCaps = countEmptyCaps(cfg)
     const groupById = new Map(groups.map((g) => [g.id, g]))
@@ -273,9 +303,8 @@ function createSettings(env) {
     const status = cfgState.error !== undefined
       ? h('span', { className: 'mpc-status', 'data-tone': 'error', role: 'alert' }, tr('status.error', { message: cfgState.error }))
       : cfgState.saving ? h('span', { className: 'mpc-status' }, tr('status.saving'))
-        : cfgState.available === false ? h('span', { className: 'mpc-status', 'data-tone': 'error' }, tr('status.unavailable'))
-          : dirty ? h('span', { className: 'mpc-status', 'data-tone': 'warn' }, tr('status.unsaved'))
-            : h('span', { className: 'mpc-status mpc-hint' }, tr('status.saved'))
+        : dirty ? h('span', { className: 'mpc-status', 'data-tone': 'warn' }, tr('status.unsaved'))
+          : h('span', { className: 'mpc-status mpc-hint' }, tr('status.saved'))
 
     // A temporary hide takes effect at once (no Save needed). The draft, if any, is kept in step so it does not turn dirty.
     const tempHide = (key, hidden) => {
@@ -287,17 +316,13 @@ function createSettings(env) {
       configStore.save((c) => clearTempHidden(c))
     }
     const foldProps = { folded, onToggle: toggleFold }
-const [cooldowns, setCooldowns] = React.useState({})
-const refreshCooldowns = React.useCallback(() => { familyApi.state().then((v) => setCooldowns(v.cooldowns ?? {}), () => {}) }, [])
-React.useEffect(() => { refreshCooldowns() }, [refreshCooldowns, cfgState.config.families.length])
-const release = (key) => familyApi.cooldown(key === undefined ? {} : { key }).then((v) => setCooldowns(v.cooldowns ?? {}), () => {})
 
     const dropPosition = (event) => {
       const rect = event.currentTarget.getBoundingClientRect()
       return event.clientY > rect.top + rect.height / 2
     }
 
-    return h('div', { className: 'mpc-set' },
+    return wrap(
       h('div', { className: 'mpc-hint' }, tr('intro')),
 
       h('section', { className: 'mpc-sec' }, h(Fold, { id: 'general', ...foldProps, title: h('h3', null, tr('general.title')) },
@@ -390,14 +415,6 @@ const release = (key) => familyApi.cooldown(key === undefined ? {} : { key }).th
               h('button', { key: 'n', type: 'button', className: 'mpc-btn', onClick: () => setConfirmReset(false) }, tr('reset.no'))]
             : h('button', { type: 'button', className: 'mpc-btn mpc-danger', onClick: () => setConfirmReset(true) }, tr('reset.button')),
           h('span', { className: 'mpc-hint' }, tr('reset.hint')))),
-
-      leave !== null && ReactDOM.createPortal(h('div', { className: 'mpc-leave', role: 'presentation' },
-        h('div', { className: 'mpc-leaveCard', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': tr('leave.title') },
-          h('h4', null, tr('leave.title')), h('div', null, tr('leave.body')),
-          h('div', { className: 'mpc-leaveBtns' },
-            h('button', { type: 'button', autoFocus: true, onClick: () => setLeave(null) }, tr('leave.cancel')),
-            h('button', { type: 'button', onClick: () => leaveAnd(false) }, tr('leave.discard')),
-            h('button', { type: 'button', className: 'mpc-primary', onClick: () => leaveAnd(true) }, tr('leave.save'))))), document.body),
 
       h('div', { className: 'mpc-savebar' },
         status,

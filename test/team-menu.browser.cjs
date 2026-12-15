@@ -6,7 +6,7 @@ async (page) => {
   const fixtureUrl = 'https://picker-regression.invalid/'
   await page.route(`${fixtureUrl}**`, (route) => route.request().url() === fixtureUrl
     ? route.fulfill({ contentType: 'text/html', body: '<main id="seat"></main><button id="after">After picker</button>' })
-    : route.fulfill({ json: { ok: true, value: { value: {} } } }))
+    : route.fulfill({ json: { ok: true, value: { value: {}, available: true, revision: 0 } } }))
   await page.goto(fixtureUrl)
   const pageErrors = []
   page.on('pageerror', (error) => pageErrors.push(error.message))

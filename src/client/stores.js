@@ -45,22 +45,38 @@ function createExternalStore(initial) {
 function createConfigStore() {
   const store = createExternalStore({ config: normalizeConfig(undefined), revision: undefined, available: undefined, loaded: false, saving: false, error: undefined })
   let chain = Promise.resolve()
+  let loading
 
   const patchState = (p) => store.set({ ...store.getSnapshot(), ...p })
+  // The picker may display defaults while offline, but a full replacement needs a real snapshot.
+  const usable = (v) => v?.available === true && Number.isSafeInteger(v.revision) && v.revision >= 0
+    && v.value !== null && typeof v.value === 'object' && !Array.isArray(v.value)
+  const unavailable = (config, error) => {
+    patchState({ config, revision: undefined, loaded: true, available: false, saving: false, error })
+    return { ok: false }
+  }
 
-  async function load() {
-    try {
-      const v = await call('settings.get', {})
-      patchState({ config: normalizeConfig(v.value), revision: v.revision, available: v.available !== false, loaded: true, error: undefined })
-    } catch (error) {
-      patchState({ loaded: true, available: false, error: error instanceof Error ? error.message : String(error) })
-    }
+  function load() {
+    if (loading) return loading
+    patchState({ loaded: false, available: undefined, error: undefined })
+    // Startup, /model and the settings page can request the same read concurrently.
+    loading = chain.then(async () => {
+      try {
+        const v = await call('settings.get', {})
+        if (!usable(v)) return unavailable(store.getSnapshot().config)
+        patchState({ config: normalizeConfig(v.value), revision: v.revision, available: true, loaded: true, error: undefined })
+      } catch (error) {
+        unavailable(store.getSnapshot().config, error instanceof Error ? error.message : String(error))
+      }
+    }).finally(() => { loading = undefined })
+    return loading
   }
 
   /** @param change (config) => nextConfig. Resolves { ok } and never throws. */
   function save(change) {
     const run = async () => {
       const before = store.getSnapshot()
+      if (!before.loaded || !before.available) return { ok: false }
       const next = normalizeConfig(change(before.config))
       if (JSON.stringify(next) === JSON.stringify(before.config)) return { ok: true, unchanged: true }
       patchState({ config: next, saving: true, error: undefined })
@@ -73,9 +89,11 @@ function createConfigStore() {
           if (error.code !== 'settings-conflict') throw error
           // Someone else (another tab) wrote: rebase our change on the fresh value and retry once.
           const fresh = await call('settings.get', {})
+          if (!usable(fresh)) return unavailable(before.config)
           const rebased = normalizeConfig(change(normalizeConfig(fresh.value)))
           result = await attempt(rebased, fresh.revision)
         }
+        if (!usable(result)) return unavailable(before.config)
         patchState({ config: normalizeConfig(result.value), revision: result.revision, saving: false, error: undefined })
         return { ok: true }
       } catch (error) {
