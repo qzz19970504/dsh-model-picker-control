@@ -7,9 +7,10 @@ Newest first. Chinese and English per version. Only user-visible changes; see `g
 
 | 版本 | 日期 | npm | 说明 |
 | --- | --- | --- | --- |
-| 0.5.0 | 2026-11-27 | 待发布 | Agent Teams 集成 |
-| 0.4.9 | 2026-10-29 | ✅ latest | 收录 0.4.7、0.4.8 的全部改动 |
-| 0.4.8 | 2026-10-28 | — | 已 tag `v0.4.8`,未发布 |
+| 0.5.1 | 2026-12-15 | 待发布 | 修复设置读写与团队开关样式 |
+| 0.5.0 | 2026-11-27 | ✅ latest | Agent Teams 集成 |
+| 0.4.9 | 2026-10-29 | ✅ | 收录 0.4.7、0.4.8 的全部改动 |
+| 0.4.8 | 2026-10-28 | ✅ | |
 | 0.4.7 | 2026-10-28 | — | 已 tag `v0.4.7`,未发布 |
 | 0.4.6 | 2026-10-28 | — | 未 tag、未发布 |
 | 0.4.5 | 2026-10-28 | ✅ | |
@@ -25,6 +26,18 @@ Newest first. Chinese and English per version. Only user-visible changes; see `g
 `0.3.0`–`0.3.2`、`0.4.0`、`0.4.1` 是本地验证用的中间版本,没有单独发布,改动并入后一版。
 
 ---
+
+## 0.5.1 — 2026-12-15
+
+**中文**
+
+- 修复在 DSH 0.3.0-rc.2 上读取、保存选择器设置及查询文件夹接力状态时出现的 HTTP 400。读取失败时可重试，读取到完整设置前会暂停写入。
+- 「使用智能体团队」开关恢复为 DSH 原版的圆形滑块、轨道和主题配色，暗色模式下关闭状态也清晰可见。仍可直接点整行切换。
+
+**English**
+
+- Fixed HTTP 400 errors when loading or saving picker settings and checking folder failover status on DSH 0.3.0-rc.2. You can retry failed reads. Writes stay disabled until the full settings load.
+- The Agent Teams switch now matches DSH’s round thumb, track and theme colors, including a light thumb when off in dark mode. The entire row remains clickable.
 
 ## 0.5.0 — 2026-11-27
 
@@ -46,7 +59,7 @@ Newest first. Chinese and English per version. Only user-visible changes; see `g
 - **设置 → 通用 新增「分区标题艺术效果」开关**(默认开启)。关闭后恢复 DSH 原本的分区标题。配置项 `headings.art`,旧配置缺省按开启处理。
 - 「分组与分区」里每个分区的批量按钮,英文文案由 `Capsule color` 缩短为 `Capsules`,避免被截断;列宽不变。
 - 新增 `OFL-PlayfairDisplay.txt` 和 `NOTICE` 中的字体声明:Playfair Display 采用 SIL OFL 1.1,内嵌子集按许可要求改名为 `MPC Heading`。
-- 接力与胶囊相关的 0.4.7、0.4.8 改动一并收录(这两个版本只打了 tag,没有发布到 npm)。
+- 接力与胶囊相关的 0.4.7、0.4.8 改动一并收录。
 
 **English**
 
@@ -56,7 +69,7 @@ Newest first. Chinese and English per version. Only user-visible changes; see `g
 - **New toggle in Settings → General: "Styled section headings"** (on by default). Off restores the original DSH section heading. Config key `headings.art`; older configs without it count as on.
 - The per-section bulk button in "Groups & partitions" is now `Capsules` in English (was `Capsule color`, which got clipped); column widths are unchanged.
 - Added `OFL-PlayfairDisplay.txt` and a font notice in `NOTICE`: Playfair Display is licensed under SIL OFL 1.1, and the embedded subset is renamed `MPC Heading` as the license requires for modified versions.
-- Includes the 0.4.7 and 0.4.8 changes (relay on network errors and provider refusals, holo capsule text centering). Those two versions were tagged but never published to npm.
+- Includes the 0.4.7 and 0.4.8 changes (relay on network errors and provider refusals, holo capsule text centering).
 
 ## 0.4.8 — 2026-10-28
 
