@@ -29,13 +29,62 @@ function harness({ cfg = config(), selectFails = false, store, clock = { t: T0 }
       selects.push({ sessionId, key: `${member.provider}/${member.model}`, effort })
       if (selectFails) throw new Error('refused')
     },
-    resolveModelInfo: (provider, model) => info(provider, model),
+    resolveModelInfo: info,
   })
   const agent = { id: 's1' }
   const request = async (provider, model) => relay.onRequest({ agent }, async () => ({ provider, model, reasoningEffort: effort }))
   const fail = (provider, code = 'QUOTA') => relay.onError({ agent, provider, failure: { code } }, async () => undefined)
   return { relay, selects, agent, request, fail, cfg, clock }
 }
+
+test('a retry of a frozen step cannot clear a newer folder binding', async () => {
+  const h = harness()
+  h.relay.bind('s1', 'f1')
+  h.agent.model = { current: () => m('a', 'x') }
+  assert.equal((await h.request('old', 'step')).provider, 'old')
+  assert.equal(h.relay.state('s1').familyId, 'f1')
+})
+
+test('a fallback hidden while resolving its effort is no longer eligible', async () => {
+  const h = harness({ info: async () => { h.cfg.tempHidden = ['b/x']; return {} } })
+  h.relay.bind('s1', 'f1')
+  const call = m('a', 'x')
+  h.agent.model = { current: () => call, select: (selection) => h.selects.push(selection) }
+  await h.request('a', 'x')
+  const reason = { kind: 'error', failure: { code: 'QUOTA' } }
+  await h.relay.onFinish({ agent: h.agent, config: call, reason }, async () => undefined)
+  assert.deepEqual(h.selects, [])
+  assert.deepEqual(h.relay.state('s1').cooldowns, {})
+})
+
+test('a frozen step skips invalid routes and accepts a valid model without effort metadata', async () => {
+  const controller = new AbortController()
+  const lookups = []
+  const h = harness({ info: async (provider, model, signal) => {
+    lookups.push([provider, signal])
+    if (provider === 'b') throw new Error('INVALID_MODEL_INFO')
+    return { provider, id: model, name: model }
+  } })
+  h.relay.bind('s1', 'f1')
+  const call = m('a', 'x')
+  h.agent.model = { current: () => call, select: (selection) => h.selects.push(selection) }
+  const reason = { kind: 'error', failure: { code: 'QUOTA' } }
+  await h.relay.onFinish({ agent: h.agent, config: call, reason, signal: controller.signal }, async () => undefined)
+  assert.deepEqual(h.selects, [m('c', 'x')])
+  assert.deepEqual(lookups, [['b', controller.signal], ['c', controller.signal]])
+})
+
+test('cancellation during fallback lookup stops failover without parking a member', async () => {
+  const controller = new AbortController()
+  const h = harness({ info: async () => { controller.abort(); throw new Error('cancelled') } })
+  h.relay.bind('s1', 'f1')
+  const call = m('a', 'x')
+  h.agent.model = { current: () => call, select: (selection) => h.selects.push(selection) }
+  const reason = { kind: 'error', failure: { code: 'QUOTA' } }
+  await h.relay.onFinish({ agent: h.agent, config: call, reason, signal: controller.signal }, async () => undefined)
+  assert.deepEqual(h.selects, [])
+  assert.deepEqual(h.relay.state('s1').cooldowns, {})
+})
 
 test('a bound session fails over to the next member and lands on its highest effort', async () => {
   const h = harness()

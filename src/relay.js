@@ -9,7 +9,7 @@ const RETRY_WINDOW_MS = 60_000 // a retry we asked for must reach the next reque
  * @param {object} deps
  * @param {() => unknown} deps.getConfig       current raw `picker` config
  * @param {(sessionId: string, member: {provider: string, model: string}, reasoningEffort?: string) => Promise<unknown>} deps.selectModel
- * @param {(provider: string, model: string) => Promise<{reasoning?: unknown} | undefined>} [deps.resolveModelInfo]
+ * @param {(provider: string, model: string, signal?: AbortSignal) => Promise<{reasoning?: unknown} | undefined>} [deps.resolveModelInfo]
  * @param {{ load(): {bindings?: object, cooldowns?: object}, save(state: object): void }} [deps.store]  persistence (optional)
  * @param {{ info?: Function, warn?: Function }} [deps.logger]
  * @param {() => number} [deps.now]
@@ -99,9 +99,17 @@ export function createRelay(deps) {
     if (familyId === undefined) return resolved
     const family = familyOf(familyId)
     const current = modelKey(resolved.provider, resolved.model)
+    // A retry can still be using an older selection than the one the user just bound.
+    const live = agent.model?.current?.()
+    if (live && keyOf(live) !== current) return resolved
     if (family === undefined || !family.members.some((m) => keyOf(m) === current)) {
       bindings.delete(agent.id) // the session moved off the family by other means (e.g. /model): stop managing it
       persist()
+      return resolved
+    }
+    // A prepared step (including retries) must keep its exact route and explicit effort.
+    if (agent.model?.current) {
+      inflight.set(agent, { provider: resolved.provider, key: current, hops: 0 })
       return resolved
     }
     prune()
@@ -117,7 +125,56 @@ export function createRelay(deps) {
     return fitEffort({ ...rest, provider: target.provider, model: target.model, ...(effort === undefined ? {} : { reasoningEffort: effort }) })
   }
 
-  /** `agent/request-error` listener. Returns `{kind:'retry'}` after moving to the next member, otherwise defers. */
+  /** Let host retries finish first. A retry cannot pick up a new selection, only the next step can. */
+  async function onFinish({ agent, config: call, reason, signal }, next) {
+    const action = await next()
+    if (action || signal?.aborted || reason.kind !== 'error' || !bindings.has(agent.id)) return action
+    const kind = classifyFailure(reason.failure)
+    if (!kind) return action
+    const key = keyOf(call)
+    const current = agent.model.current()
+    if (!current || keyOf(current) !== key) return action
+    const familyId = bindings.get(agent.id)
+    const until = cooldownUntil(kind, now())
+    const skipped = new Set([key])
+    const fallback = () => {
+      const cfg = config()
+      const family = cfg.families.find((f) => f.id === familyId)
+      if (!cfg.enabled || bindings.get(agent.id) !== familyId || !family?.members.some((m) => keyOf(m) === key)) return null
+      return pickFamilyMember(relayMembers(family, cfg), cooldowns, now(), new Set([...cfg.tempHidden, ...skipped]))
+    }
+    let target = fallback()
+    while (target) {
+      // AgentModel.select records without validating. Never persist a route that failed lookup.
+      let info
+      try { info = await deps.resolveModelInfo?.(target.provider, target.model, signal) } catch { /* skip this route */ }
+      // A manual selection or cancellation during catalog lookup takes precedence.
+      const latest = agent.model.current()
+      if (signal?.aborted || !latest || keyOf(latest) !== key || latest.reasoningEffort !== current.reasoningEffort) return action
+      const candidate = fallback()
+      if (!candidate || keyOf(candidate) !== keyOf(target)) return action
+      if (!info) {
+        skipped.add(keyOf(target))
+        target = fallback()
+        continue
+      }
+      const effort = highestEffort(info.reasoning)
+      try {
+        agent.model.select({ provider: target.provider, model: target.model, ...(effort === undefined ? {} : { reasoningEffort: effort }) })
+      } catch (error) {
+        log.warn?.(`dsh-model-picker-control: family switch to ${keyOf(target)} failed: ${error.message}`)
+        return action
+      }
+      break
+    }
+    if (target === null || (!target && kind !== 'quota')) return action
+    cooldowns[key] = until
+    prune()
+    persist()
+    return action
+  }
+
+  /** Older runtimes report failures separately, without the full call config. */
   async function onError(payload, next) {
     const { agent, failure } = payload
     if (!config().enabled) return next()
@@ -129,6 +186,11 @@ export function createRelay(deps) {
     // The error must belong to the request we routed: a late error from another provider must not park the wrong member.
     if (payload.provider !== undefined && payload.provider !== route.provider) return next()
     if (!family.members.some((m) => keyOf(m) === route.key)) return next()
+    if (agent.model?.current) {
+      const call = agent.model.current()
+      if (!call || keyOf(call) !== route.key) return next()
+      return onFinish({ agent, config: call, reason: { kind: 'error', failure }, signal: payload.signal }, next)
+    }
     const chain = route.chain ?? []
     if (route.hops >= family.members.length) { release(chain); return next() } // every member had its turn for this request
     cooldowns[route.key] = cooldownUntil(kind, now())
@@ -147,6 +209,7 @@ export function createRelay(deps) {
   return {
     onRequest,
     onError,
+    onFinish,
     state(sessionId) {
       prune()
       return { familyId: sessionId === undefined ? undefined : bindings.get(sessionId), cooldowns: { ...cooldowns } }
