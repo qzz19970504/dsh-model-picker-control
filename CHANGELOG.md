@@ -7,6 +7,7 @@ Newest first. Chinese and English per version. Only user-visible changes; see `g
 
 | 版本 | 日期 | npm | 说明 |
 | --- | --- | --- | --- |
+| 0.5.2 | 2026-12-28 | 待发布 | 适配 DSH 0.4，修复模型选择和文件夹接力 |
 | 0.5.1 | 2026-12-15 | ✅ latest | 修复设置读写与团队开关样式 |
 | 0.5.0 | 2026-11-27 | ✅ | Agent Teams 集成 |
 | 0.4.9 | 2026-10-29 | ✅ | 收录 0.4.7、0.4.8 的全部改动 |
@@ -26,6 +27,18 @@ Newest first. Chinese and English per version. Only user-visible changes; see `g
 `0.3.0`–`0.3.2`、`0.4.0`、`0.4.1` 是本地验证用的中间版本,没有单独发布,改动并入后一版。
 
 ---
+
+## 0.5.2 — 2026-12-28
+
+**中文**
+
+- 修复 DSH 0.4.0-rc.1 拒绝加载插件的问题。输入框和 `/model` 弹窗继续使用自定义名称、分区和排序，可继续对话的子智能体也能选择模型。
+- DSH 0.4 会锁定当前步骤及其重试使用的模型。文件夹接力会在请求最终失败后为下一步选好备用模型，**失败的消息需手动重发**。接力会跳过无法解析的候选，不覆盖期间手动切换的模型。
+
+**English**
+
+- Fixed plugin loading on DSH 0.4.0-rc.1. The composer and `/model` popup retain custom names, sections and ordering. Continuable subagents can now select models too.
+- DSH 0.4 locks the model for a step and its retries. After an eligible terminal error, folder failover selects a fallback for the next step. **Resend the failed message manually.** Failover skips unresolved models and respects manual model changes made during lookup.
 
 ## 0.5.1 — 2026-12-15
 
