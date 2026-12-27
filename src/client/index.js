@@ -3,31 +3,32 @@
 // every registration is an effect-owned disposer, so disabling the plugin hands the seat back to the host.
 const NS = 'model-picker-control'
 const SEAT_PRIORITY = -1
-// `remote` / `remote.session` are never used directly: modelDirectories.directoryFor() reads them off the
-// calling plugin's context ("cannot get property remote.session without inject"), so they must be injected
-// here exactly as the host's own model-selection plugin does.
-const inject = ['locale', 'sessions', 'slots', 'modelDirectories', 'commandUi', 'remote', 'remote.session']
+const inject = ['locale', 'sessions', 'slots', 'modelDirectories', 'commandUi', 'remote']
+
+function modelSelectable(address) {
+  return address === undefined || address.mode === 'continuable'
+}
 
 /** Read-only view of the host's shared model catalog (used by the settings page, which has no session). */
 function createCatalogStore(models) {
-  const catalog = models?.catalog
+  const store = models.catalogState ?? models.catalog?.store
   const empty = { groups: [], status: 'unavailable' }
-  if (catalog === undefined || catalog.store === undefined) {
+  if (store === undefined) {
     return { subscribe: () => () => {}, getSnapshot: () => empty, load: () => {} }
   }
   let lastValue
   let lastSnap = empty
   return {
-    subscribe: (fn) => catalog.store.subscribe(fn),
+    subscribe: (fn) => store.subscribe(fn),
     getSnapshot: () => {
-      const s = catalog.store.getSnapshot()
+      const s = store.getSnapshot()
       if (s.value !== lastValue || lastSnap.status !== s.status) {
         lastValue = s.value
         lastSnap = { groups: s.value?.groups ?? [], status: s.status }
       }
       return lastSnap
     },
-    load: () => { catalog.load().catch(() => {}) },
+    load: () => { (models.readCatalog ? models.readCatalog() : models.catalog.load()).catch(() => {}) },
   }
 }
 
@@ -40,9 +41,13 @@ function createCatalogStore(models) {
  */
 function takeOverModelPopup(ctx, env) {
   const { commandUi, models, sessions, configStore, tHost } = env
+  const registry = commandUi?.contributions ?? commandUi?.live?.contributions
+  if (!registry) return () => {}
+  let disposed = false
   const patched = new Map() // ui object -> original options
   const patch = () => {
-    const contribution = commandUi?.live?.contributions?.get?.('model')
+    if (disposed) return
+    const contribution = registry.get?.('model')
     const ui = contribution?.ui
     if (ui === undefined || typeof ui.options !== 'function' || patched.has(ui)) return
     const original = ui.options
@@ -50,7 +55,7 @@ function takeOverModelPopup(ctx, env) {
     ui.options = async (session, ...rest) => {
       let state
       try {
-        if (sessions.subagentAddress(session.sessionId) !== undefined) return original.call(ui, session, ...rest)
+        if (!modelSelectable(sessions.subagentAddress(session.sessionId))) return original.call(ui, session, ...rest)
         state = await models.directoryFor(session.sessionId).load()
         if (!configStore.getSnapshot().loaded) await configStore.load()
         const built = buildSections(state.groups, configStore.getConfig(), {
@@ -76,7 +81,6 @@ function takeOverModelPopup(ctx, env) {
   // The host registers its /model contribution from its own inject callback, which can run after ours, and a
   // re-registration produces a fresh object. Watch the registry itself: wrap `set` so every (re)registration is
   // patched the moment it happens. If the registry is not a plain Map we can wrap, fall back to a slow re-check.
-  const registry = commandUi?.live?.contributions
   let restoreSet
   let timer
   if (registry instanceof Map && Object.hasOwn(registry, 'set') === false) {
@@ -91,6 +95,7 @@ function takeOverModelPopup(ctx, env) {
     timer = setInterval(patch, 2000)
   }
   return () => {
+    disposed = true
     restoreSet?.()
     if (timer !== undefined) clearInterval(timer)
     for (const [ui, original] of patched) ui.options = original
@@ -99,6 +104,13 @@ function takeOverModelPopup(ctx, env) {
 }
 
 function apply(ctx) {
+  // directoryFor resolves remotes on the caller's context. Pre-0.4 Cordis used dotted service keys.
+  const modern = ctx.get?.('remote:session') !== undefined
+  const keys = modern ? ['remote:session', 'remote:models', 'remote:subagents'] : ['remote.session']
+  ctx.inject(keys, (scope) => mountPicker(scope, modern))
+}
+
+function mountPicker(ctx, modern) {
   const React_ = React
   ctx.effect(() => installStyles(document, 'picker', PICKER_CSS), 'model-picker-control: styles')
   ctx.effect(() => installStyles(document, 'settings', SETTINGS_CSS), 'model-picker-control: settings styles')
@@ -120,7 +132,7 @@ function apply(ctx) {
 
   // Agent Teams is optional. Keep the picker active as that remote service comes and goes.
   const teamMode = createExternalStore(null)
-  ctx.inject(['remote', 'remote.agentTeams'], (scope) => {
+  ctx.inject(['remote', modern ? 'remote:agentTeams' : 'remote.agentTeams'], (scope) => {
     scope.effect(() => {
       teamMode.set(async (sessionId, enabled) => {
         const result = await scope.remote.agentTeams.setEnabled(sessionId, enabled)
@@ -139,7 +151,7 @@ function apply(ctx) {
     priority: SEAT_PRIORITY,
     inject: (sessionId) => {
       const directory = models.directoryFor(sessionId)
-      const available = sessions.subagentAddress(sessionId) === undefined
+      const available = modelSelectable(sessions.subagentAddress(sessionId))
       return {
         available,
         sessionId,

@@ -9,7 +9,7 @@ const stores = source('stores')
 
 // Exercise the real client entry and external store without a browser. Replace only the host and
 // the components it would mount. Missing Cordis dependencies prevent their injection scope from running.
-function startClient() {
+function startClient({ modern = false, modelDirectories = {} } = {}) {
   let seatEnv
   const { apply, inject } = runInNewContext(`${stores}\n${index}\n;({ apply, inject })`, {
     React: { Component: class {} },
@@ -23,22 +23,27 @@ function startClient() {
   const injections = []
   const ctx = {
     locale: { bind: () => (key) => key },
-    sessions: {},
+    sessions: { subagentAddress: (id) => id === 'root' ? undefined : { mode: id } },
     slots: {
       inject: (_name, activate) => activate(),
       register: (entry) => { registrations.push(entry); return () => {} },
     },
-    modelDirectories: {},
+    modelDirectories,
     commandUi: {},
-    remote: { session: {} },
+    remote: modern ? { session: {}, models: {}, subagents: {} } : { session: {} },
+    get: (key) => modern && key.startsWith('remote:') ? ctx.remote[key.slice(7)] : undefined,
     effect: () => {},
-    inject: (keys, activate) => { injections.push({ keys, activate }) },
+    inject: (keys, activate) => {
+      if (available(keys)) activate(ctx)
+      else injections.push({ keys, activate })
+    },
   }
-  const available = (keys) => keys.every((key) => key.split('.').reduce((value, part) => value?.[part], ctx) !== undefined)
+  const available = (keys) => keys.every((key) => key.split(modern ? ':' : '.').reduce((value, part) => value?.[part], ctx) !== undefined)
   if (available(inject)) apply(ctx)
 
   return {
     seat: registrations.find(({ name }) => name === 'conversation.input.model'),
+    catalog: seatEnv?.catalogStore,
     teamMode: seatEnv?.teamMode,
     provideTeams(service) {
       const cleanups = []
@@ -53,6 +58,44 @@ function startClient() {
     },
   }
 }
+
+test('DSH 0.4 uses the public catalog and enables only root and continuable model selection', async () => {
+  const groups = [{ id: 'a', models: [] }]
+  const client = startClient({ modern: true, modelDirectories: {
+    catalogState: { getSnapshot: () => ({ value: { groups }, status: 'ready' }), subscribe: () => () => {} },
+    readCatalog: async () => ({}),
+    directoryFor: () => ({ store: {}, select: async (choice) => choice }),
+  } })
+  assert.ok(client.seat)
+  assert.equal(client.catalog.getSnapshot().groups, groups)
+  assert.equal(client.seat.inject('root').available, true)
+  assert.equal(client.seat.inject('continuable').available, true)
+  assert.equal(await client.seat.inject('continuable').select('choice'), 'choice')
+  assert.equal(client.seat.inject('oneshot').available, false)
+  client.provideTeams({ setEnabled: async () => ({ ok: true }) })
+  assert.equal(typeof client.teamMode.getSnapshot(), 'function')
+})
+
+for (const modern of [true, false]) test(`/model follows the ${modern ? '0.4' : 'legacy'} registry and restores it on disposal`, async () => {
+  const original = async () => ['host']
+  const ui = { options: original }
+  const contributions = new Map([['model', { ui }]])
+  const takeOver = runInNewContext(`${index}\n;takeOverModelPopup`, {
+    Map, queueMicrotask, setInterval, clearInterval,
+    buildSections: (groups) => groups, popupRows: (rows) => rows,
+  })
+  const dispose = takeOver({}, {
+    commandUi: modern ? { contributions } : { live: { contributions } },
+    sessions: { subagentAddress: () => modern ? { mode: 'continuable' } : undefined },
+    models: { directoryFor: () => ({ load: async () => ({ groups: ['custom'], failures: [], current: null }) }) },
+    configStore: { getSnapshot: () => ({ loaded: true }), getConfig: () => ({}) },
+  })
+  try {
+    assert.deepEqual(await ui.options({ sessionId: 's' }), ['custom'])
+  } finally { dispose() }
+  assert.equal(ui.options, original)
+  assert.equal(Object.hasOwn(contributions, 'set'), false)
+})
 
 test('the custom model seat registers without Agent Teams or ownership of the host options slot', () => {
   const { seat, teamMode } = startClient()

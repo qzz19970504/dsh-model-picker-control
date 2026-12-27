@@ -27,7 +27,10 @@ async (page) => {
     function effect(start) { const stop = start(); if (typeof stop === 'function') dispose.push(stop) }
     const ctx = {
       effect,
-      inject: (_keys, activate) => { injection = activate },
+      inject: (keys, activate) => {
+        if (keys.includes('remote.session')) activate(ctx)
+        else injection = activate
+      },
       slots: { inject: (_name, activate) => activate(), register: (entry, Component) => {
         if (entry.name === 'conversation.input.model') seat = { entry, Component }
       } },
