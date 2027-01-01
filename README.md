@@ -26,7 +26,7 @@
 
 ---
 
-**DSH 0.4:** Use plugin version `0.5.2` or later with DSH `0.4.0-rc.1`. Folder failover selects the next model but does not resend a failed message automatically.
+**DSH 0.4:** Use `0.5.3` or later with DSH `0.4.0-rc.2` or `0.4.1-alpha.2`. This release also supports `0.4.0-rc.1` and accepts the alpha host’s DSH and Cordis packages without peer version conflicts. Folder failover selects the next model but does not resend a failed message automatically.
 
 ## Why
 

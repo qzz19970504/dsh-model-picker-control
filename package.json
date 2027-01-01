@@ -24,7 +24,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test test/pipeline.test.mjs test/relay.test.mjs test/slot-compat.test.mjs test/host-routes.test.mjs test/config-store.test.mjs",
+    "test": "node --test test/compatibility.test.mjs test/pipeline.test.mjs test/relay.test.mjs test/slot-compat.test.mjs test/host-routes.test.mjs test/config-store.test.mjs",
     "prepack": "node scripts/build.mjs"
   },
   "dsh": {
@@ -74,13 +74,16 @@
   "dependencies": {
     "@deepseek-ai/schemastery": "3.18.5"
   },
+  "devDependencies": {
+    "semver": "^7.8.6"
+  },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.5",
-    "@deepseek-ai/dsh-client-locale": ">=0.2.1-rc.1 <0.3.0 || ^0.4.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-model-selection": ">=0.2.1-rc.1 <0.3.0 || ^0.4.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-slots": ">=0.2.1-rc.1 <0.3.0 || ^0.4.0-rc.1",
-    "@deepseek-ai/dsh-host-webserver": ">=0.2.1-rc.1 <0.3.0 || ^0.4.0-rc.1",
-    "@deepseek-ai/dsh-settings": ">=0.2.1-rc.1 <0.3.0 || ^0.4.0-rc.1",
+    "@deepseek-ai/cordis": "^4.0.5 || ~4.3.1-alpha.3",
+    "@deepseek-ai/dsh-client-locale": ">=0.2.1-rc.1 <0.3.0 || ^0.4.0-rc.1 || 0.4.1-alpha.2",
+    "@deepseek-ai/dsh-client-ui-model-selection": ">=0.2.1-rc.1 <0.3.0 || ^0.4.0-rc.1 || 0.4.1-alpha.2",
+    "@deepseek-ai/dsh-client-ui-slots": ">=0.2.1-rc.1 <0.3.0 || ^0.4.0-rc.1 || 0.4.1-alpha.2",
+    "@deepseek-ai/dsh-host-webserver": ">=0.2.1-rc.1 <0.3.0 || ^0.4.0-rc.1 || 0.4.1-alpha.2",
+    "@deepseek-ai/dsh-settings": ">=0.2.1-rc.1 <0.3.0 || ^0.4.0-rc.1 || 0.4.1-alpha.2",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   }

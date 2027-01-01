@@ -7,6 +7,7 @@ Newest first. Chinese and English per version. Only user-visible changes; see `g
 
 | 版本 | 日期 | npm | 说明 |
 | --- | --- | --- | --- |
+| 0.5.3 | 2027-01-01 | 待发布 | 适配 DSH 0.4.0-rc.2 和 0.4.1-alpha.2 |
 | 0.5.2 | 2026-12-28 | ✅ latest | 适配 DSH 0.4，修复模型选择和文件夹接力 |
 | 0.5.1 | 2026-12-15 | ✅ | 修复设置读写与团队开关样式 |
 | 0.5.0 | 2026-11-27 | ✅ | Agent Teams 集成 |
@@ -27,6 +28,16 @@ Newest first. Chinese and English per version. Only user-visible changes; see `g
 `0.3.0`–`0.3.2`、`0.4.0`、`0.4.1` 是本地验证用的中间版本,没有单独发布,改动并入后一版。
 
 ---
+
+## 0.5.3 — 2027-01-01
+
+**中文**
+
+- 保留 DSH 0.4.0-rc.1 和 rc.2 支持，修复 npm 安装时不接受 DSH 0.4.1-alpha.2 及其 Cordis 预发布版的问题。无需迁移选择器设置。
+
+**English**
+
+- Kept support for DSH 0.4.0-rc.1 and rc.2 and fixed npm peer ranges that rejected DSH 0.4.1-alpha.2 and its Cordis prerelease. No picker settings migration is needed.
 
 ## 0.5.2 — 2026-12-28
 
